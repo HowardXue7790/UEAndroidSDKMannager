@@ -124,69 +124,152 @@ public record Backup(string EnginePath, byte[] Before, string After, Binding? Pr
         Disk.Log("恢复 " + e.PathName);
     }
 }
+public enum ProtectionLevel { None, ReadOnly, Persistent, Strict }
+
 public sealed class Protection : IDisposable
 {
-    public record Original(byte[] Data, FileAttributes Attr, string Acl, string Sid, string? Locked = null);
+    // Records created before the level selector always represented a persistent ACL.
+    public record Original(byte[] Data, FileAttributes Attr, string Acl, string Sid, string? Locked = null, bool ReadOnlyOnly = false);
     static string Record => Path.Combine(Disk.Home, "protection.json");
     static FileInfo Target => new(Disk.UserIni);
     static string Dacl(FileSecurity sec) => sec.GetSecurityDescriptorSddlForm(AccessControlSections.Access);
     public bool Managed => File.Exists(Record);
     FileStream? held;
     public bool Strict => held != null;
+    public ProtectionLevel Level => Strict ? ProtectionLevel.Strict : !Managed ? ProtectionLevel.None :
+        Disk.Read<Original>(Record).ReadOnlyOnly ? ProtectionLevel.ReadOnly : ProtectionLevel.Persistent;
+
     public bool Writable()
     {
         try { using var f = File.Open(Disk.UserIni, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete); return true; }
         catch (UnauthorizedAccessException) { return false; }
         catch (IOException) { return false; }
     }
+
     public string Status()
     {
-        if (!File.Exists(Disk.UserIni)) return "缺失";
-        if (Strict) return "严格";
+        if (!Target.Exists) return Managed ? "需检查" : "缺失";
         if (!Managed) return Target.IsReadOnly ? "只读" : "未保护";
-        try { return Dacl(Target.GetAccessControl()) == Disk.Read<Original>(Record).Locked && !Writable() ? "已保护" : "需检查"; }
-        catch { return "需检查"; }
-    }
-    public void Enable(Patch clean)
-    {
-        if (Managed) throw new InvalidOperationException("已存在保护记录，请先解除。");
-        Directory.CreateDirectory(Target.DirectoryName!);
-        Disk.Plain(Disk.UserIni);
-        if (!Target.Exists) Disk.Atomic(Disk.UserIni, []);
-        var acl = Target.GetAccessControl();
-        var sid = WindowsIdentity.GetCurrent().User!;
-        var original = new Original(File.ReadAllBytes(Disk.UserIni), Target.Attributes, Dacl(acl), sid.Value);
-        if (!original.Data.SequenceEqual(clean.Original)) throw new IOException("全局配置已变更。");
-        Disk.Save(Path.Combine(Disk.Home, $"UserEngine-{DateTime.Now:yyyyMMdd-HHmmss-ffff}.json"), original);
-        Disk.Save(Record, original);
         try
         {
-            if (clean.Changed) { Target.IsReadOnly = false; clean.Commit(); }
-            Target.IsReadOnly = true;
-            var rights = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.WriteAttributes | FileSystemRights.WriteExtendedAttributes | FileSystemRights.Delete;
-            acl.AddAccessRule(new FileSystemAccessRule(sid, rights, AccessControlType.Deny));
-            Target.SetAccessControl(acl);
-            Disk.Save(Record, original with { Locked = Dacl(Target.GetAccessControl()) });
-            if (Writable()) throw new IOException("写保护验证失败。");
+            var state = Disk.Read<Original>(Record);
+            if (!Target.IsReadOnly || Dacl(Target.GetAccessControl()) != state.Locked || Writable()) return "需检查";
+            return Strict ? "严格" : state.ReadOnlyOnly ? "只读" : "持久";
         }
-        catch { Disable(true); throw; }
-        Disk.Log("已启用全局保护");
+        catch { return "需检查"; }
     }
+
+    static void CheckOwner(Original saved, string acl)
+    {
+        if (saved.Sid != WindowsIdentity.GetCurrent().User!.Value ||
+            (acl != saved.Locked && acl != saved.Acl))
+            throw new IOException("权限与备份记录不一致，请先检查 UserEngine.ini 的 ACL。");
+    }
+
+    static void RestoreAcl(string value)
+    {
+        var security = Target.GetAccessControl();
+        if (Dacl(security) == value) return;
+        security.SetSecurityDescriptorSddlForm(value, AccessControlSections.Access);
+        Target.SetAccessControl(security);
+    }
+
+    public void SetLevel(ProtectionLevel level, Patch clean)
+    {
+        if (level is not (ProtectionLevel.ReadOnly or ProtectionLevel.Persistent or ProtectionLevel.Strict))
+            throw new ArgumentOutOfRangeException(nameof(level));
+        if (clean.FileName != Disk.UserIni) throw new InvalidOperationException("保护目标不正确。");
+        Disk.Plain(Disk.UserIni);
+        var previous = Managed ? Disk.Read<Original>(Record) : null;
+        if (!Target.Exists)
+        {
+            if (previous != null || clean.Original.Length != 0) throw new IOException("保护目标已丢失，请先检查文件。");
+            Directory.CreateDirectory(Target.DirectoryName!);
+            using var created = File.Open(Disk.UserIni, FileMode.CreateNew);
+        }
+
+        var sid = WindowsIdentity.GetCurrent().User!;
+        var before = new Original(File.ReadAllBytes(Disk.UserIni), Target.Attributes, Dacl(Target.GetAccessControl()), sid.Value);
+        if (!before.Data.SequenceEqual(clean.Original)) throw new IOException("全局配置已变更，请重新确认。");
+        if (previous != null) CheckOwner(previous, before.Acl);
+        var saved = previous ?? before;
+        if (previous == null || clean.Changed)
+            Disk.Save(Path.Combine(Disk.Home, $"UserEngine-{DateTime.Now:yyyyMMdd-HHmmss-fffffff}.json"), before);
+        if (previous == null) Disk.Save(Record, saved);
+
+        bool wasStrict = Strict;
+        bool rewrote = false;
+        bool basic = level == ProtectionLevel.ReadOnly;
+        bool retainAcl = previous != null && before.Acl == previous.Locked && previous.ReadOnlyOnly == basic && !clean.Changed;
+        try
+        {
+            if (wasStrict && (!retainAcl || level != ProtectionLevel.Strict)) Dispose();
+            if (!retainAcl)
+            {
+                RestoreAcl(saved.Acl);
+                if (clean.Changed)
+                {
+                    Target.IsReadOnly = false;
+                    clean.Commit();
+                    rewrote = true;
+                }
+                if (!Target.IsReadOnly) Target.IsReadOnly = true;
+                if (!basic)
+                {
+                    var acl = Target.GetAccessControl();
+                    var rights = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.WriteAttributes |
+                                 FileSystemRights.WriteExtendedAttributes | FileSystemRights.Delete;
+                    acl.AddAccessRule(new FileSystemAccessRule(sid, rights, AccessControlType.Deny));
+                    Target.SetAccessControl(acl);
+                }
+            }
+            if (!Target.IsReadOnly || Writable()) throw new IOException("写保护验证失败。");
+            if (level == ProtectionLevel.Strict) Hold();
+            Disk.Save(Record, saved with { Locked = Dacl(Target.GetAccessControl()), ReadOnlyOnly = basic });
+        }
+        catch
+        {
+            Dispose();
+            if (rewrote)
+            {
+                RestoreAcl(saved.Acl);
+                Target.IsReadOnly = false;
+                Disk.Atomic(Disk.UserIni, before.Data, clean.Updated);
+            }
+            if (Target.Attributes != before.Attr)
+            {
+                RestoreAcl(saved.Acl);
+                Target.Attributes = before.Attr;
+            }
+            RestoreAcl(before.Acl);
+            if (wasStrict) Hold();
+            if (previous == null) File.Delete(Record);
+            throw;
+        }
+        Disk.Log("UserEngine.ini 已切换至" + Status() + "保护");
+    }
+
     public void Disable(bool restore)
     {
-        Dispose();
         Disk.Plain(Disk.UserIni);
         var saved = Disk.Read<Original>(Record);
-        var sec = Target.GetAccessControl();
-        if (saved.Sid != WindowsIdentity.GetCurrent().User!.Value || (saved.Locked != null && Dacl(sec) != saved.Locked && Dacl(sec) != saved.Acl))
-            throw new IOException("文件权限已被其他程序修改，已保留保护记录，请先检查 ACL。");
-        sec.SetSecurityDescriptorSddlForm(saved.Acl, AccessControlSections.Access);
-        Target.SetAccessControl(sec);
-        if (restore) { Target.IsReadOnly = false; Disk.Atomic(Disk.UserIni, saved.Data); }
+        CheckOwner(saved, Dacl(Target.GetAccessControl()));
+        var current = File.ReadAllBytes(Disk.UserIni);
+        if (restore && !current.SequenceEqual(saved.Data))
+            Disk.Save(Path.Combine(Disk.Home, $"UserEngine-{DateTime.Now:yyyyMMdd-HHmmss-fffffff}.json"),
+                saved with { Data = current, Attr = Target.Attributes, Acl = Dacl(Target.GetAccessControl()) });
+        Dispose();
+        RestoreAcl(saved.Acl);
+        if (restore && !current.SequenceEqual(saved.Data))
+        {
+            Target.IsReadOnly = false;
+            Disk.Atomic(Disk.UserIni, saved.Data, current);
+        }
         Target.Attributes = saved.Attr;
         File.Delete(Record);
-        Disk.Log("已解除全局保护");
+        Disk.Log(restore ? "已解除保护并还原原始内容" : "已解除保护，保留当前内容");
     }
-    public void Hold() { held ??= File.Open(Disk.UserIni, FileMode.Open, FileAccess.Read, FileShare.Read); }
+
+    void Hold() => held ??= File.Open(Disk.UserIni, FileMode.Open, FileAccess.Read, FileShare.Read);
     public void Dispose() { held?.Dispose(); held = null; }
 }

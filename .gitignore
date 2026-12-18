@@ -5,5 +5,7 @@ dist/
 Toolchains/
 test-result.txt
 *.user
-# Local test screenshot includes the Windows profile path.
+# Local test screenshots include the Windows profile path.
 docs/v1.0.2-log-drawer.png
+docs/v1.1.1-groups.png
+docs/v1.1.1-protection.png

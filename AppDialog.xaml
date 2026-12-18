@@ -28,7 +28,7 @@
     <Button x:Name="Secondary" Margin="8,3,0,0" Visibility="Collapsed"/>
     <Button x:Name="Primary" Margin="8,3,0,0" MinWidth="92" FontWeight="Bold" Background="{StaticResource AccentBrush}" Foreground="#082923" Visibility="Collapsed"/>
    </WrapPanel>
-   <Border CornerRadius="9" Background="{StaticResource SurfaceBrush}" BorderThickness="1" BorderBrush="{StaticResource LineBrush}" Margin="18,17" Padding="14,11,9,11">
+   <Border x:Name="BodyHost" CornerRadius="9" Background="{StaticResource SurfaceBrush}" BorderThickness="1" BorderBrush="{StaticResource LineBrush}" Margin="18,17" Padding="14,11,9,11">
     <TextBox x:Name="Message" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="0" VerticalContentAlignment="Top"
      TextBlock.LineHeight="23" Background="Transparent" Padding="1" SelectionBrush="#38967E" VerticalScrollBarVisibility="Auto"/>
    </Border>

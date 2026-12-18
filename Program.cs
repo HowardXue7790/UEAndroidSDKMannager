@@ -135,14 +135,29 @@ internal static class Tests
         File.SetAttributes(Disk.UserIni, FileAttributes.ReadOnly);
         using (var protection = new Protection())
         {
-            protection.Enable(Patch.Global());
-            Test(protection.Status() == "已保护" && !protection.Writable() && File.ReadAllText(Disk.UserIni).Contains("Other=yes") && !Patch.Global().Changed, "isolated ACL and global cleanup");
-            protection.Hold();
-            Test(protection.Strict, "strict lock");
+            string InitialAcl() => new FileInfo(Disk.UserIni).GetAccessControl().GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Access);
+            string baseline = InitialAcl();
+            protection.SetLevel(ProtectionLevel.ReadOnly, Patch.Global());
+            Test(protection.Status() == "只读" && InitialAcl() == baseline, "read-only tier leaves ACL unchanged");
+            protection.SetLevel(ProtectionLevel.Persistent, Patch.Global());
+            Test(protection.Status() == "持久" && InitialAcl() != baseline && !protection.Writable() && File.ReadAllText(Disk.UserIni).Contains("Other=yes") && !Patch.Global().Changed, "isolated ACL and global cleanup");
+            protection.SetLevel(ProtectionLevel.Strict, Patch.Global());
+            Test(protection.Strict && protection.Status() == "严格", "strict lock");
+            protection.SetLevel(ProtectionLevel.Persistent, Patch.Global());
+            Test(!protection.Strict && protection.Status() == "持久", "strict downgrade retains persistent ACL");
+            protection.SetLevel(ProtectionLevel.ReadOnly, Patch.Global());
+            Test(!protection.Strict && protection.Status() == "只读" && InitialAcl() == baseline, "downgrade restores original ACL");
+            protection.SetLevel(ProtectionLevel.Strict, Patch.Global());
             protection.Disable(true);
             Test(File.ReadAllText(Disk.UserIni) == user && new FileInfo(Disk.UserIni).IsReadOnly, "restore user file and attributes");
         }
         File.SetAttributes(Disk.UserIni, FileAttributes.Normal);
+        using (var protection = new Protection())
+        {
+            protection.SetLevel(ProtectionLevel.Strict, Patch.Global());
+            protection.Disable(false);
+            Test(protection.Writable() && !protection.Managed && !Patch.Global().Changed, "direct strict activation and unlock retaining cleaned content");
+        }
         var cacheDir = Path.Combine(dir, "cache-test");
         var fakeLib = new Library(cacheDir); fakeLib.Init();
         Directory.CreateDirectory(Path.Combine(fakeLib.Root, "cache"));
@@ -169,6 +184,18 @@ internal static class Tests
         Write(Path.Combine(other, @"Engine\Build\Build.version"), File.ReadAllText(Path.Combine(root, @"Engine\Build\Build.version")));
         var otherIni = Path.Combine(other, @"Engine\Config\BaseEngine.ini");
         Write(otherIni, text);
+        foreach (var (key, revision) in new Dictionary<string, string>
+        {
+            ["jdk;8"]="jdk8u514-b01", ["platforms;android-35"]="2", ["platforms;android-34"]="3",
+            ["platform-tools"]="37.0.3", ["jdk;21"]="jdk-21.0.13.1+2", ["cmdline-tools;latest"]="24.0"
+        }) lib.Data.Items[key] = new(revision, "", "test");
+        var groups = MainWindow.LibraryGroups(lib);
+        Test(groups.Count == 7 && groups[0].Packages.Select(p => p.Version).SequenceEqual(new[] {"android-35","android-34"}) &&
+             groups.Single(g => g.Label=="JDK").Packages.First().Version == "21", "group library and sort versions numerically");
+        var sdk35 = new Package("platforms;android-35").At(lib.Root);
+        Write(Path.Combine(sdk35, "android.jar"), "fixture");
+        Write(Path.Combine(sdk35, "source.properties"), "AndroidVersion.ApiLevel=35");
+        Disk.Save(lib.Index, lib.Data);
         prefs.Manual.AddRange([root, other]);
         var win = new MainWindow(prefs, checkForUpdates: false);
         win.Show(); win.UpdateLayout();
@@ -187,6 +214,44 @@ internal static class Tests
         async Task CheckJob()
         {
             Test(!win.LogDrawer.IsVisible && win.LogView.Document.Blocks.Count > 0, "collapsed drawer retains startup scan");
+            Click("LibTab");
+            Capture(win, "groups");
+            var panel = (System.Windows.Controls.StackPanel)((System.Windows.Controls.Border)win.Other.Children[1]).Child;
+            var groupButton = (System.Windows.Controls.Button)panel.Children[1];
+            void Press(System.Windows.Controls.Button button) => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Press(groupButton);
+            Test(panel.Children[2].Visibility == Visibility.Collapsed && panel.Children[4].Visibility == Visibility.Visible, "independent group collapse");
+            Press(groupButton);
+            Test(panel.Children[2].Visibility == Visibility.Visible, "expand library group");
+            Click("ConfigTab");
+            void Choose(string id, bool accept, bool capture = false)
+            {
+                var picker = win.ProtectionOptions();
+                picker.ContentRendered += (_, _) =>
+                {
+                    if (capture) Capture(picker, "protection");
+                    picker.Dispatcher.InvokeAsync(() =>
+                    {
+                        var confirm = picker.OwnedWindows.OfType<AppDialog>().FirstOrDefault();
+                        if (confirm != null) Press(accept ? confirm.Primary : confirm.Dismiss);
+                    });
+                    Press((System.Windows.Controls.Button)picker.FindName(id));
+                    if (picker.IsVisible) picker.DialogResult = false;
+                };
+                Test(picker.ShowDialog() == accept, "protection dialog " + id + (accept ? " accepted" : " cancelled"));
+            }
+            Choose("SetPersistent", false, true);
+            Test(!new Protection().Managed && !new FileInfo(Disk.UserIni).IsReadOnly, "cancel makes no changes");
+            Choose("SetReadOnly", true);
+            Choose("SetPersistent", true);
+            Choose("SetStrict", true);
+            Choose("SetReadOnly", false);
+            Choose("SetPersistent", true);
+            Choose("ReleaseRestore", false);
+            Choose("ReleaseOnly", true);
+            Choose("SetReadOnly", true);
+            Choose("ReleaseRestore", true);
+            Test(!new Protection().Managed && !new FileInfo(Disk.UserIni).IsReadOnly, "confirmed changes restored initial permissions");
             Click("LogToggle");
             win.UpdateLayout();
             Test(win.LogDrawer.IsVisible && win.LogTools.IsVisible, "expand log drawer");

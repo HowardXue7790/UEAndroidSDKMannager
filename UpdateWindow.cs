@@ -58,7 +58,7 @@ public partial class MainWindow
         if (!manual || job != null) return;
         if (guard.Strict)
         {
-            Dialog("更新前请停止严格保护", "更新需要退出管理器。请先在「管理保护」中停止严格保护，更新后可重新启用。持久保护可继续保留。");
+            Dialog("更新前请停止严格保护", "更新需要退出管理器。请先在「管理保护」中切换到「二级 · 持久保护」，保留文件拒写权限。更新后可重新启用严格保护。");
             return;
         }
         bool installed = AppUpdates.Installed;

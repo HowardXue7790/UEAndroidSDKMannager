@@ -289,28 +289,8 @@ public partial class MainWindow : Window
         Field("JDK 根目录", c.JavaPath, (v, s) => v with { JavaPath = s }, true);
         if (Rule.Get(e).Recommended is { } r) panel.Children.Add(Text($"推荐   API {r.Api}    Build Tools {r.Tools}    NDK {r.Ndk}    JDK {r.Java}", Blue));
     }
-    void ShowLibrary()
+    void ShowCache(Library lib)
     {
-        var lib = new Library(prefs.Root);
-        var card = Card(Other, "共享组件库   ·   " + lib.Root, Btn("重新校验", () => ShowTab(1)), Btn("安装组件", () => ShowTab(0)));
-        if (job != null) card.Children.Add(Text("正在处理组件。点击「重新校验」刷新列表，任务结束后可卸载和清理缓存。", Blue));
-        else if (lib.Data.Items.Count == 0) card.Children.Add(Text("组件库为空。选择一套引擎并点击「安装并应用」即可建立组件库。", Gray));
-        foreach (var (key, item) in lib.Data.Items.OrderBy(x => x.Key))
-        {
-            var p = new Package(key); var users = lib.Users(key, prefs).ToList();
-            var ok = lib.Ready(p);
-            var uninstall = WriteButton("卸载", () =>
-            {
-                if (Dialog("卸载组件", p.At(lib.Root) + "\n将移除这个受管组件。归档仍保留。", "确认卸载"))
-                {
-                    lib.Uninstall(key, prefs); ShowTab(1);
-                }
-            });
-            uninstall.IsEnabled = job == null && users.Count == 0;
-            var row = Row(Line((key, 3, White), (item.Revision, 2, Gray), (ok ? "✓ 已验证" : "需要修复", 1.5, ok ? Mint : Amber), ($"{users.Count} 套引擎", 1, Blue)),
-                Btn("详情", () => Dialog(key, p.At(lib.Root) + "\n\n" + item.Source + "\n" + item.Digest + "\n\n绑定引擎\n" + string.Join("\n", users.Select(x => x.Engine)))), uninstall);
-            row.Margin = new Thickness(0, 5, 0, 5); card.Children.Add(row);
-        }
         var cache = Path.Combine(lib.Root, "cache"); lib.Check(cache);
         var files = Directory.Exists(cache) ? Directory.GetFiles(cache, "*.zip").Where(f => Regex.IsMatch(Path.GetFileName(f), @"^(?:[0-9a-f]{40}|[0-9a-f]{64})\.zip$")).ToArray() : [];
         Card(Other, $"下载缓存   ·   {files.Sum(x => new FileInfo(x).Length) / 1048576.0:F1} MiB", WriteButton("清理缓存", () =>
@@ -356,36 +336,5 @@ public partial class MainWindow : Window
         var path = Path.Combine(Disk.Home, "history.log");
         var logs = Card(Other, "最近操作", Btn("打开备份目录", () => { Directory.CreateDirectory(Disk.Home); Process.Start(new ProcessStartInfo(Disk.Home) { UseShellExecute = true }); }));
         logs.Children.Add(Text(File.Exists(path) ? string.Join("\n", RecentLog(path)) : "暂无记录", Gray));
-    }
-    void ProtectionDialog()
-    {
-        string intro = Disk.UserIni + "\n\n当前状态   " + guard.Status() + "\n保护影响该文件所有设置。只读和拒写用于持久保护。严格保护还将持有文件句柄，关闭窗口后驻留托盘，退出程序时释放。\n\n";
-        if (guard.Managed)
-        {
-            if (Dialog("管理全局保护", intro + "解除保护时恢复原访问权限与文件属性。", "解除持久保护", guard.Strict ? "停止严格保护" : "启用严格保护", () =>
-            {
-                if (guard.Strict) { guard.Dispose(); tray?.Dispose(); tray = null; }
-                else
-                {
-                    guard.Hold();
-                    tray = new Forms.NotifyIcon { Text = "UEAndroidSDKMannager · 严格保护", Icon = System.Drawing.SystemIcons.Shield, Visible = true };
-                    tray.DoubleClick += (_, _) => { Show(); WindowState = WindowState.Normal; Activate(); };
-                    var menu = new Forms.ContextMenuStrip();
-                    menu.Items.Add("显示管理器", null, (_, _) => { Show(); WindowState = WindowState.Normal; Activate(); });
-                    menu.Items.Add("退出并释放严格保护", null, (_, _) => { guard.Dispose(); Show(); Close(); });
-                    tray.ContextMenuStrip = menu;
-                }
-            }))
-            {
-                bool restore = Dialog("恢复原内容", "是否同时恢复启用保护前的文件内容？恢复后可能再次覆盖所有引擎的 SDK 设置。点击取消只解除保护。", "同时恢复原内容");
-                guard.Disable(restore); tray?.Dispose(); tray = null;
-            }
-        }
-        else
-        {
-            var patch = Patch.Global();
-            if (Dialog("保护全局 UserEngine.ini", intro + "将备份原内容、访问权限及属性，仅拒绝当前用户修改此文件。" + (patch.Changed ? "以下全局覆盖键将被清除\n" + patch.Diff : "没有发现全局 SDK 覆盖键。"), "备份并启用保护")) guard.Enable(patch);
-        }
-        ShowTab(tab);
     }
 }
