@@ -54,16 +54,21 @@ public static class Downloads
         }
         return list;
     }
-    static async Task<bool> Checksum(string file, Artifact a, CancellationToken ct)
+    internal static async Task<bool> Checksum(string file, Artifact a, CancellationToken ct)
     {
         if (!File.Exists(file) || new FileInfo(file).Length != a.Size) return false;
         await using var s = File.OpenRead(file);
         var hash = a.Hash.Length == 64 ? await SHA256.HashDataAsync(s, ct) : await SHA1.HashDataAsync(s, ct);
         return Convert.ToHexString(hash).Equals(a.Hash, StringComparison.OrdinalIgnoreCase);
     }
-    static async Task Fetch(Artifact a, string cache, IProgress<string> info, CancellationToken ct)
+    static async Task<string?> Fetch(Artifact a, string cache, IProgress<string> info, CancellationToken ct)
     {
-        if (await Checksum(cache, a, ct)) return;
+        if (await Checksum(cache, a, ct))
+        {
+            info.Report($"已验证并复用缓存  ·  {a.Part.Key}");
+            return null;
+        }
+        if (a.Part.Kind == "jdk") return await new JdkDownload(Client, a, cache, info).Fetch(ct);
         string temp = cache + ".part-" + Guid.NewGuid().ToString("N");
         try
         {
@@ -85,6 +90,7 @@ public static class Downloads
             }
             if (!await Checksum(temp, a, ct)) throw new IOException("下载校验失败 " + a.Part.Key);
             File.Move(temp, cache, true);
+            return a.Url;
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
@@ -96,6 +102,7 @@ public static class Downloads
         {
             ct.ThrowIfCancellationRequested();
             if (!Regex.IsMatch(a.Hash, @"^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$")) throw new IOException("校验码格式异常");
+            if (a.Part.Kind == "jdk" && (a.Hash.Length != 64 || a.Size <= 0)) throw new IOException("JDK 清单缺少有效的大小或 SHA-256");
             string dest = a.Part.At(lib.Root), cache = Path.Combine(lib.Root, "cache", a.Hash + ".zip"), stage = Path.Combine(lib.Root, "staging", Guid.NewGuid().ToString("N"));
             lib.Check(dest); lib.Check(cache); lib.Check(stage);
             if (Directory.Exists(dest) && !lib.Data.Items.ContainsKey(a.Part.Key)) throw new IOException("目标目录未登记，请检查 " + dest);
@@ -108,7 +115,9 @@ public static class Downloads
             }
             Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
             info.Report("校验缓存 / 下载  " + a.Part.Key);
-            await Fetch(a, cache, info, ct);
+            string? source = await Fetch(a, cache, info, ct);
+            if (source == null && lib.Data.Items.TryGetValue(a.Part.Key, out var previous) && previous.Digest == a.Hash)
+                source = previous.Source;
             info.Report("解压并校验  " + a.Part.Key);
             Directory.CreateDirectory(stage);
             try
@@ -147,7 +156,7 @@ public static class Downloads
                 try
                 {
                     Directory.Move(content, dest);
-                    lib.Data.Items[a.Part.Key] = new(a.Revision, a.Hash, a.Url); Disk.Save(lib.Index, lib.Data);
+                    lib.Data.Items[a.Part.Key] = new(a.Revision, a.Hash, source ?? a.Url); Disk.Save(lib.Index, lib.Data);
                 }
                 catch
                 {

@@ -51,6 +51,7 @@ internal static class Tests
         var report = new List<string>();
         void Test(bool ok, string name) { if (!ok) throw new Exception("FAILED " + name); report.Add("OK  " + name); }
         CheckUpdates(dir, Test);
+        JdkDownloadTests.Run(dir, Test).GetAwaiter().GetResult();
         if (verifyRelease)
         {
             var latest = AppUpdates.Latest(default).GetAwaiter().GetResult();

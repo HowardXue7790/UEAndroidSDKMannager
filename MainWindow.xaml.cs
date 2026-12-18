@@ -292,13 +292,14 @@ public partial class MainWindow : Window
     void ShowCache(Library lib)
     {
         var cache = Path.Combine(lib.Root, "cache"); lib.Check(cache);
-        var files = Directory.Exists(cache) ? Directory.GetFiles(cache, "*.zip").Where(f => Regex.IsMatch(Path.GetFileName(f), @"^(?:[0-9a-f]{40}|[0-9a-f]{64})\.zip$")).ToArray() : [];
-        Card(Other, $"下载缓存   ·   {files.Sum(x => new FileInfo(x).Length) / 1048576.0:F1} MiB", WriteButton("清理缓存", () =>
+        var files = Directory.Exists(cache) ? new DirectoryInfo(cache).GetFiles("*.zip*").Where(f =>
+            Regex.IsMatch(f.Name, @"^(?:[0-9a-fA-F]{40}\.zip|[0-9a-fA-F]{64}\.zip(?:\.part[0-3])?)$")).ToArray() : [];
+        Card(Other, $"下载缓存   ·   {files.Sum(x => x.Length) / 1048576.0:F1} MiB", WriteButton("清理缓存", () =>
         {
-            if (files.Length > 0 && Dialog("清理缓存", "仅移除本库已下载的压缩包。修复时可能需要重新下载。", "清理"))
+            if (files.Length > 0 && Dialog("清理缓存", "将移除本库的压缩包和 JDK 续传分段。未完成的 JDK 需要从头下载。", "清理"))
             {
-                foreach (var f in files) { lib.Check(f); File.Delete(f); }
-                LogMessage("清理", $"已清理 {files.Length} 个缓存包", Mint);
+                foreach (var f in files) { lib.Check(f.FullName); File.Delete(f.FullName); }
+                LogMessage("清理", $"已清理 {files.Length} 个缓存文件", Mint);
                 ShowTab(1);
             }
         }));
