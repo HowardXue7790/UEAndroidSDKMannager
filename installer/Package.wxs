@@ -1,0 +1,39 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="UEAndroidSDKMannager" Manufacturer="UEAndroidSDKMannager" Version="!(bind.fileVersion.ManagerExe)"
+           Language="2052" Codepage="936" Scope="perUser" InstallerVersion="500"
+           UpgradeCode="1F2D87F4-0E71-4571-959A-FA7688A48281">
+    <SummaryInformation Description="UE Android SDK 管理器" />
+    <MajorUpgrade DowngradeErrorMessage="已安装更高版本的 [ProductName]。" Schedule="afterInstallInitialize"/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="none"/>
+    <Icon Id="AppIcon.ico" SourceFile="$(sys.SOURCEFILEDIR)..\app.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico"/>
+    <Property Id="ARPINSTALLLOCATION" Secure="yes"/>
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
+    <Property Id="INSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="PreviousInstallPath" Root="HKCU" Key="Software\UEAndroidSDKMannager\Installer" Name="Folder" Type="raw" Bitness="always64" />
+    </Property>
+    <StandardDirectory Id="LocalAppDataFolder">
+        <Directory Id="INSTALLFOLDER" Name="UEAndroidSDKMannager">
+          <Component Id="Application" Guid="2165109C-0DAC-45E0-81E7-E4F1C04587F0" Bitness="always64">
+            <File Id="ManagerExe" Source="$(sys.SOURCEFILEDIR)..\dist\UEAndroidSDKMannager.exe" />
+            <Shortcut Id="MenuShortcut" Directory="ProgramMenuFolder" Name="UEAndroidSDKMannager"
+                      Target="[#ManagerExe]" WorkingDirectory="INSTALLFOLDER" Description="管理各版本 UE 的 Android 工具链" Icon="AppIcon.ico"/>
+            <RegistryValue Root="HKCU" Key="Software\UEAndroidSDKMannager\Installer" Name="Folder" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes"/>
+            <RemoveFolder Id="RemoveEmptyInstallFolder" Directory="INSTALLFOLDER" On="uninstall"/>
+          </Component>
+        </Directory>
+    </StandardDirectory>
+    <SetProperty Id="INSTALLFOLDER" Before="CostFinalize" Sequence="both" Value="[LocalAppDataFolder]Programs\UEAndroidSDKMannager" Condition="NOT INSTALLFOLDER" />
+    <StandardDirectory Id="ProgramMenuFolder"/>
+    <Feature Id="Core" Title="UEAndroidSDKMannager" Level="1">
+      <ComponentRef Id="Application"/>
+    </Feature>
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <UI>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="99" Condition="NOT Installed"/>
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="99" Condition="NOT Installed"/>
+    </UI>
+    <WixVariable Id="WixUIDialogBmp" Value="$(sys.SOURCEFILEDIR)dialog.bmp"/>
+    <WixVariable Id="WixUIBannerBmp" Value="$(sys.SOURCEFILEDIR)banner.bmp"/>
+  </Package>
+</Wix>

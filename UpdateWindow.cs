@@ -1,0 +1,120 @@
+using System.Diagnostics;
+
+namespace UeAndroid;
+
+public partial class MainWindow
+{
+    bool checkingUpdates;
+
+    void SetupUpdates(bool automatic)
+    {
+        Title += $"   v{AppUpdates.Current}";
+        UpdateButton.ToolTip = $"当前版本 v{AppUpdates.Current}  ·  检查 GitHub 正式版";
+        UpdateButton.Click += async (_, _) => await CheckUpdates(true);
+        if (automatic) ContentRendered += async (_, _) => await CheckUpdates(false);
+    }
+
+    static void OpenRelease(string page) => Process.Start(new ProcessStartInfo(page) { UseShellExecute = true });
+
+    async Task CheckUpdates(bool manual)
+    {
+        if (checkingUpdates || job != null) return;
+        checkingUpdates = true;
+        UpdateButton.IsEnabled = false;
+        if (manual) UpdateButton.Content = "检查中…";
+        AppRelease release;
+        try
+        {
+            release = await AppUpdates.Latest(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            if (!IsLoaded) return;
+            UpdateButton.Content = "检查更新";
+            string reason = ex is OperationCanceledException ? "连接 GitHub 超时。" : ex.Message;
+            LogMessage("更新", "检查更新失败  ·  " + reason, Amber, manual && job == null);
+            if (manual) Dialog("检查更新失败", reason + "\n\n可稍后重试或前往 GitHub 手动下载。", null,
+                "打开发行页", () => OpenRelease(AppUpdates.Releases + "/latest"));
+            return;
+        }
+        finally
+        {
+            checkingUpdates = false;
+            UpdateButton.IsEnabled = job == null;
+        }
+
+        if (!IsLoaded) return;
+        if (release.Version <= AppUpdates.Current)
+        {
+            UpdateButton.Content = "检查更新";
+            if (manual) Dialog("检查更新", $"当前版本 v{AppUpdates.Current}\n没有更新的正式版。", null,
+                "打开发行页", () => OpenRelease(release.Page));
+            return;
+        }
+        UpdateButton.Content = $"更新 v{release.Version}";
+        UpdateButton.Foreground = Mint;
+        UpdateButton.Background = Color("#1B3636");
+        LogMessage("更新", $"发现新版本 v{release.Version}，点击顶部更新按钮查看详情。", Mint, false);
+        if (!manual || job != null) return;
+        if (guard.Strict)
+        {
+            Dialog("更新前请停止严格保护", "更新需要退出管理器。请先在「管理保护」中停止严格保护，更新后可重新启用。持久保护可继续保留。");
+            return;
+        }
+        bool installed = AppUpdates.Installed;
+        string type = installed ? "安装版 MSI" : "便携版 EXE";
+        var package = release.Package(installed);
+        string details = $"v{AppUpdates.Current}  →  v{release.Version}    ·    {type}    ·    {package.Size / 1048576.0:F1} MiB"
+            + "\n\n从 GitHub 下载并校验 SHA-256，完成后再确认是否退出更新。工具链、配置和备份会保留。";
+        if (Dialog("发现新版本", details, "下载更新", "发行说明", () => OpenRelease(release.Page)))
+            await DownloadUpdate(release, installed);
+    }
+
+    async Task DownloadUpdate(AppRelease release, bool installed)
+    {
+        if (job != null || guard.Strict) return;
+        using var current = new CancellationTokenSource();
+        var progress = new Progress<string>(s =>
+        {
+            if (job == current && !current.IsCancellationRequested) LogMessage("更新", s);
+        });
+        job = current;
+        string? file = null;
+        bool launched = false;
+        try
+        {
+            RefreshJobControls();
+            ShowTab(tab);
+            LogMessage("更新", $"正在连接 GitHub，下载 v{release.Version}…");
+            file = await Task.Run(() => AppUpdates.Download(release, installed, progress, current.Token), current.Token);
+            current.Token.ThrowIfCancellationRequested();
+            LogMessage("更新", "更新包已通过 SHA-256 校验。", Mint);
+            string next = installed ? "退出管理器并打开安装向导，请按提示完成升级。" : "退出管理器，替换当前 EXE 并自动重启。";
+            if (!Dialog("更新已就绪", $"v{release.Version} 已通过校验。{next}\n\n未应用的配置草稿不会保留。", installed ? "退出并安装" : "更新并重启"))
+                throw new OperationCanceledException();
+            current.Token.ThrowIfCancellationRequested();
+            AppUpdates.Launch(file, release, installed);
+            launched = true;
+        }
+        catch (OperationCanceledException)
+        {
+            LogMessage("更新", current.IsCancellationRequested || file != null ? "已取消更新" : "下载更新超时，请重试。", Amber);
+        }
+        catch (Exception ex)
+        {
+            LogMessage("更新", "更新失败  ·  " + ex.Message, Amber);
+            Dialog("更新失败", ex.Message, null, "打开发行页", () => OpenRelease(release.Page));
+        }
+        finally
+        {
+            job = null;
+            if (!launched)
+            {
+                if (file != null) AppUpdates.TryDelete(file);
+                RefreshJobControls();
+                ShowTab(tab);
+            }
+        }
+        if (launched) Close();
+    }
+}

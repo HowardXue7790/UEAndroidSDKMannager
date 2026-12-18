@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+dist/
+Toolchains/
+test-result.txt
+*.user
+# Local test screenshot includes the Windows profile path.
+docs/v1.0.2-log-drawer.png
