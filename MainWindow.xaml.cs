@@ -27,6 +27,11 @@ public partial class MainWindow : Window
         prefs = settings; InitializeComponent(); SetupDrawer();
         Width = Math.Min(Width, SystemParameters.WorkArea.Width - 30); Height = Math.Min(Height, SystemParameters.WorkArea.Height - 30);
         MinWidth = Math.Min(MinWidth, Width); MinHeight = Math.Min(MinHeight, Height);
+        SizeChanged += (_, _) =>
+        {
+            Brand.Text = ActualWidth < 1120 ? "UE Android SDK" : "UEAndroidSDKMannager";
+            FeedbackHint.Visibility = ActualWidth >= 1210 ? Visibility.Visible : Visibility.Collapsed;
+        };
         ConfigTab.Click += (_, _) => ShowTab(0); LibTab.Click += (_, _) => ShowTab(1); HistoryTab.Click += (_, _) => ShowTab(2);
         Add.Click += (_, _) => AddEngine(); Manual.Click += (_, _) => Manage();
         Search.TextChanged += (_, _) => Filter(); Rescan.Click += (_, _) => Scan();

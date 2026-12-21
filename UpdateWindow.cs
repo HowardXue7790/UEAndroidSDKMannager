@@ -11,10 +11,23 @@ public partial class MainWindow
         Title += $"   v{AppUpdates.Current}";
         UpdateButton.ToolTip = $"当前版本 v{AppUpdates.Current}  ·  检查 GitHub 正式版";
         UpdateButton.Click += async (_, _) => await CheckUpdates(true);
+        FeedbackButton.Click += (_, _) => OpenPage(AppUpdates.Feedback);
         if (automatic) ContentRendered += async (_, _) => await CheckUpdates(false);
     }
 
-    static void OpenRelease(string page) => Process.Start(new ProcessStartInfo(page) { UseShellExecute = true });
+    void OpenPage(string page)
+    {
+        try { Process.Start(new ProcessStartInfo(page) { UseShellExecute = true }); }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            Dialog("无法打开浏览器", "请复制以下链接到浏览器打开。\n\n" + page);
+        }
+    }
+
+    internal static string UpdateNotes(AppRelease release) =>
+        string.IsNullOrWhiteSpace(release.Notes)
+            ? "本次更新内容请查看 GitHub 发行说明。"
+            : $"本次更新\n{release.Notes.Trim()}";
 
     async Task CheckUpdates(bool manual)
     {
@@ -34,7 +47,7 @@ public partial class MainWindow
             string reason = ex is OperationCanceledException ? "连接 GitHub 超时。" : ex.Message;
             LogMessage("更新", "检查更新失败  ·  " + reason, Amber, manual && job == null);
             if (manual) Dialog("检查更新失败", reason + "\n\n可稍后重试或前往 GitHub 手动下载。", null,
-                "打开发行页", () => OpenRelease(AppUpdates.Releases + "/latest"));
+                "打开发行页", () => OpenPage(AppUpdates.Releases + "/latest"));
             return;
         }
         finally
@@ -47,8 +60,12 @@ public partial class MainWindow
         if (release.Version <= AppUpdates.Current)
         {
             UpdateButton.Content = "检查更新";
-            if (manual) Dialog("检查更新", $"当前版本 v{AppUpdates.Current}\n没有更新的正式版。", null,
-                "打开发行页", () => OpenRelease(release.Page));
+            if (manual)
+            {
+                var notes = release.Version == AppUpdates.Current ? "\n\n" + UpdateNotes(release) : "";
+                Dialog("检查更新", $"当前版本 v{AppUpdates.Current}，没有更新的正式版。{notes}", null,
+                    "发行说明", () => OpenPage(release.Page));
+            }
             return;
         }
         UpdateButton.Content = $"更新 v{release.Version}";
@@ -58,16 +75,25 @@ public partial class MainWindow
         if (!manual || job != null) return;
         if (guard.Strict)
         {
-            Dialog("更新前请停止严格保护", "更新需要退出管理器。请先在「管理保护」中切换到「二级 · 持久保护」，保留文件拒写权限。更新后可重新启用严格保护。");
+            Dialog("更新前请停止严格保护", $"v{release.Version}  ·  {UpdateNotes(release)}\n\n"
+                + "更新需要退出管理器。请先在「管理保护」中切换到「二级 · 持久保护」，保留文件拒写权限。更新后可重新启用严格保护。",
+                null, "发行说明", () => OpenPage(release.Page));
             return;
         }
         bool installed = AppUpdates.Installed;
+        var dialog = UpdateDialog(release, installed);
+        if (dialog.ShowDialog() == true) await DownloadUpdate(release, installed);
+        else if (dialog.Alternate) OpenPage(release.Page);
+    }
+
+    internal AppDialog UpdateDialog(AppRelease release, bool installed)
+    {
         string type = installed ? "安装版 MSI" : "便携版 EXE";
         var package = release.Package(installed);
         string details = $"v{AppUpdates.Current}  →  v{release.Version}    ·    {type}    ·    {package.Size / 1048576.0:F1} MiB"
+            + "\n\n" + UpdateNotes(release)
             + "\n\n从 GitHub 下载并校验 SHA-256，完成后再确认是否退出更新。工具链、配置和备份会保留。";
-        if (Dialog("发现新版本", details, "下载更新", "发行说明", () => OpenRelease(release.Page)))
-            await DownloadUpdate(release, installed);
+        return new AppDialog(this, "发现新版本", details, "下载更新", "发行说明");
     }
 
     async Task DownloadUpdate(AppRelease release, bool installed)
@@ -103,7 +129,7 @@ public partial class MainWindow
         catch (Exception ex)
         {
             LogMessage("更新", "更新失败  ·  " + ex.Message, Amber);
-            Dialog("更新失败", ex.Message, null, "打开发行页", () => OpenRelease(release.Page));
+            Dialog("更新失败", ex.Message, null, "打开发行页", () => OpenPage(release.Page));
         }
         finally
         {

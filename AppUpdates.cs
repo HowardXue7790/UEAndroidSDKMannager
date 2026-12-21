@@ -5,7 +5,7 @@ using System.Net.Http;
 namespace UeAndroid;
 
 internal sealed record UpdatePackage(long Size, string Sha256);
-internal sealed record AppRelease(Version Version, UpdatePackage Exe, UpdatePackage Msi)
+internal sealed record AppRelease(Version Version, UpdatePackage Exe, UpdatePackage Msi, string? Notes = null)
 {
     public UpdatePackage Package(bool installed) => installed ? Msi : Exe;
     public string Page => $"{AppUpdates.Releases}/tag/v{Version}";
@@ -15,7 +15,9 @@ internal sealed record AppRelease(Version Version, UpdatePackage Exe, UpdatePack
 
 internal static class AppUpdates
 {
-    internal const string Releases = "https://github.com/HowardXue7790/UEAndroidSDKMannager/releases";
+    const string Repository = "https://github.com/HowardXue7790/UEAndroidSDKMannager";
+    internal const string Releases = Repository + "/releases";
+    internal const string Feedback = Repository + "/issues/new";
     internal const string Portable = "UEAndroidSDKMannager.exe";
     internal const string Installer = "UEAndroidSDKMannager-Setup-x64.msi";
     internal static readonly Version Current = Version.Parse(typeof(Program).Assembly.GetName().Version!.ToString(3));

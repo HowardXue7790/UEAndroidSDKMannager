@@ -15,11 +15,13 @@
 
 从 v1.1.0 开始，启动时在后台检查一次 GitHub 正式版。发现新版后右上角显示目标版本，也可点击「检查更新」。网络失败会记入运行日志，不影响本地配置。旧版用户请先手动下载一次对应的发行文件。
 
-1. 确认版本和包大小，点击「下载更新」。下载期间可取消，组件安装和程序更新不能同时进行。严格保护开启时，请先在「管理保护」中切换到「二级 · 持久保护」，更新期间仍可保留文件拒写权限。
+1. 确认版本和包大小，点击「下载更新」。从 v1.1.3 起，窗口会列出本次更新内容。已是最新正式版时，点击「检查更新」也能回看本版说明。下载期间可取消，组件安装和程序更新不能同时进行。严格保护开启时，请先在「管理保护」中切换到「二级 · 持久保护」，更新期间仍可保留文件拒写权限。
 2. 文件大小和 SHA-256 校验通过后，再次确认退出。请先处理未应用的草稿。MSI 用户按安装向导完成升级，便携版会在原路径替换 EXE 并重启，启动进程失败时还原原文件。
 3. 组件库、配置与备份保留。之前使用严格保护的用户可在更新后重新启用。下载文件暂存于 `%LOCALAPPDATA%\UEAndroidSDKMannager\Updates`，启动时清理超过一天的旧包。
 
-应用从本仓库最新 Release 的 `update.json` 读取版本、大小与 SHA-256，随后按固定的版本标签和文件名下载。校验值和安装包来自同一发布渠道，文件暂未进行代码签名。
+应用从本仓库最新 Release 的 `update.json` 读取版本、更新说明、大小与 SHA-256，随后按固定的版本标签和文件名下载。校验值和安装包来自同一发布渠道，文件暂未进行代码签名。
+
+点击「检查更新」旁的「反馈」可在 [GitHub 新建 Issue](https://github.com/HowardXue7790/UEAndroidSDKMannager/issues/new)。反馈的问题一般次日修复。请附上管理器版本、UE 版本和复现步骤，发布前请隐去日志中的个人信息。
 
 ## 中文安装包
 
@@ -91,14 +93,14 @@ Get-Content .\test-result.txt
 
 ### 发布新正式版
 
-递增项目文件的三段式 `Version`，保持 MSI 的 `UpgradeCode` 不变。提交到 `main`，构建完成后用 GitHub CLI 发布。先在草稿中上传全部四个附件，再将该版本设为 Latest。更新清单必须和包来自同一次构建。
+递增项目文件的三段式 `Version`，保持 MSI 的 `UpgradeCode` 不变。构建前在 `docs/releases/<版本号>.md` 写入 UTF-8 更新说明，使用纯文本或简短列表。构建脚本会将说明写入更新清单的 `notes` 字段。提交到 `main`，构建完成后用 GitHub CLI 发布。先在草稿中上传全部四个附件，再将该版本设为 Latest。更新清单必须和包来自同一次构建。
 
 ```powershell
-$version = (Get-Content -Raw .\dist\update.json | ConvertFrom-Json).version
+$version = (Get-Content -Raw -Encoding UTF8 .\dist\update.json | ConvertFrom-Json).version
 $tag = "v$version"
 git tag $tag
 git push origin $tag
-gh release create $tag --draft --verify-tag --title $tag --generate-notes `
+gh release create $tag --draft --verify-tag --title $tag --notes-file ".\docs\releases\$version.md" `
   .\dist\UEAndroidSDKMannager.exe .\dist\UEAndroidSDKMannager-Setup-x64.msi `
   .\dist\update.json .\dist\SHA256SUMS.txt
 gh release edit $tag --draft=false --latest

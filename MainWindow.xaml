@@ -45,11 +45,18 @@
       <Path Data="M0 21 L18 13 36 21 18 30Z" Fill="#269A81" Margin="0,0,-36,0"/>
       <Path Data="M0 14 L18 6 36 14 18 23Z" Fill="#47BCA0" Margin="0,0,-36,0"/>
       <Path Data="M0 7 L18 0 36 7 18 16Z" Fill="#7AF4D3" Margin="0,0,12,0"/>
-      <TextBlock Text="UEAndroidSDKMannager" FontFamily="Segoe UI" FontSize="21" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,30,0"/>
+      <TextBlock x:Name="Brand" Text="UEAndroidSDKMannager" FontFamily="Segoe UI" FontSize="21" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,30,0"/>
       <Button x:Name="ConfigTab" Content="引擎配置"/><Button x:Name="LibTab" Content="组件库"/><Button x:Name="HistoryTab" Content="操作记录"/>
      </StackPanel>
      <Button x:Name="Protect" DockPanel.Dock="Right" Foreground="#68E6C1" Background="#1B3636" Padding="12,9"/>
-     <Button x:Name="UpdateButton" Content="检查更新" HorizontalAlignment="Right" Margin="6,0,10,0" Padding="12,9"/>
+     <Button x:Name="UpdateButton" Content="检查更新" DockPanel.Dock="Right" Margin="10,0" Padding="12,9"/>
+     <Button x:Name="FeedbackButton" HorizontalAlignment="Right" Padding="12,9" AutomationProperties.Name="反馈"
+             ToolTip="在 GitHub 新建 Issue，反馈的问题一般次日修复。">
+      <StackPanel Orientation="Horizontal">
+       <TextBlock Text="反馈"/>
+       <TextBlock x:Name="FeedbackHint" Text="一般次日修复" Foreground="#B6CDDD" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"/>
+      </StackPanel>
+     </Button>
     </DockPanel>
    </Border>
    <DockPanel DockPanel.Dock="Top" Margin="25,18">

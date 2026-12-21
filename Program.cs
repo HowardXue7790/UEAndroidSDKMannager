@@ -56,6 +56,7 @@ internal static class Tests
         {
             var latest = AppUpdates.Latest(default).GetAwaiter().GetResult();
             Test(latest.Version == AppUpdates.Current, $"GitHub latest release v{latest.Version} matches application");
+            Test(!string.IsNullOrWhiteSpace(latest.Notes), "published release includes update notes");
             foreach (var installed in new[] { false, true })
             {
                 string file = Path.Combine(AppContext.BaseDirectory, installed ? AppUpdates.Installer : AppUpdates.Portable);
@@ -215,6 +216,27 @@ internal static class Tests
         async Task CheckJob()
         {
             Test(!win.LogDrawer.IsVisible && win.LogView.Document.Blocks.Count > 0, "collapsed drawer retains startup scan");
+            Test(win.FeedbackButton.IsVisible && win.FeedbackButton.ToolTip.ToString()!.Contains("一般次日修复") &&
+                 AppUpdates.Feedback == "https://github.com/HowardXue7790/UEAndroidSDKMannager/issues/new", "GitHub feedback link and repair estimate");
+            var width = win.Width;
+            win.Width = win.MinWidth;
+            win.UpdateButton.Content = "更新 v1.10.0";
+            await win.Dispatcher.InvokeAsync(() => Capture(win, "feedback-narrow"), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Test(win.FeedbackButton.ActualWidth >= 50 && win.UpdateButton.ActualWidth >= 90 &&
+                 win.FeedbackButton.TranslatePoint(new Point(), win).X >= win.HistoryTab.TranslatePoint(new Point(win.HistoryTab.ActualWidth, 0), win).X,
+                 "feedback and update buttons fit at minimum width");
+            win.Width = width;
+            win.UpdateButton.Content = "检查更新";
+            var package = new UpdatePackage(72_000_000, new string('a', 64));
+            var preview = new AppRelease(new Version(1, 10, 0), package, package, "- 优化组件下载。\n- 支持查看更新内容。");
+            var update = win.UpdateDialog(preview, false);
+            update.ContentRendered += (_, _) =>
+            {
+                try { Capture(update, "update"); }
+                finally { update.DialogResult = false; }
+            };
+            Test(update.ShowDialog() == false && update.Message.Text.ReplaceLineEndings("\n").Contains(preview.Notes!) &&
+                 update.Message.Text.Contains("便携版 EXE") && update.Primary.Content.Equals("下载更新"), "update dialog shows notes before download");
             Click("LibTab");
             Capture(win, "groups");
             var panel = (System.Windows.Controls.StackPanel)((System.Windows.Controls.Border)win.Other.Children[1]).Child;
@@ -347,8 +369,12 @@ internal static class Tests
         var data = "portable fixture"u8.ToArray();
         var exe = new UpdatePackage(data.Length, Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant());
         var msi = new UpdatePackage(42, new string('A', 64));
-        var json = JsonSerializer.Serialize(new AppRelease(new Version(1, 10, 0), exe, msi), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var json = JsonSerializer.Serialize(new { version = "1.10.0", exe, msi });
         var release = AppUpdates.Parse(json);
+        test(release.Notes == null && MainWindow.UpdateNotes(release).Contains("发行说明"), "legacy manifest without notes");
+        const string notes = "第一项\n第二项";
+        var annotated = AppUpdates.Parse(JsonSerializer.Serialize(new { version = "1.10.0", exe, msi, notes }));
+        test(annotated.Notes == notes && MainWindow.UpdateNotes(annotated).Contains(notes), "multiline Chinese release notes");
         test(release.Version > new Version(1, 9, 9) && AppUpdates.Current.Revision == -1, "numeric update version comparison");
         test(release.Package(true) == msi && release.Package(false) == exe &&
              release.DownloadUrl(true).EndsWith("/v1.10.0/" + AppUpdates.Installer) &&
