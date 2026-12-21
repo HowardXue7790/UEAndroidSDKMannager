@@ -21,7 +21,18 @@
 
 应用从本仓库最新 Release 的 `update.json` 读取版本、更新说明、大小与 SHA-256，随后按固定的版本标签和文件名下载。校验值和安装包来自同一发布渠道，文件暂未进行代码签名。
 
-点击「检查更新」旁的「反馈」可在 [GitHub 新建 Issue](https://github.com/HowardXue7790/UEAndroidSDKMannager/issues/new)。反馈的问题一般次日修复。请附上管理器版本、UE 版本和复现步骤，发布前请隐去日志中的个人信息。
+## 问题反馈与建议
+
+点击「检查更新」旁的「反馈」或[选择 Issue 模板](https://github.com/HowardXue7790/UEAndroidSDKMannager/issues/new/choose)。反馈的问题一般次日修复。报告异常时请提供管理器版本、UE 版本和复现步骤。可按 Ctrl+L 查看日志，公开提交前请隐去个人信息、密钥和项目机密。
+
+| 提交内容 | 自动标签 |
+|---|---|
+| 缺陷报告 | `bug` |
+| 新功能建议 | `feat` |
+| 现有功能改进 | `enhancement` |
+| 使用咨询 | `question` |
+
+新建、编辑或重新打开 Issue 时，[分类规则](.github/scripts/issue-labels.mjs)会根据标题和正文追加相关模块标签。没有类型标签时也会尝试识别类型。规则只追加标签，分类有误时可由维护者手动调整。
 
 ## 中文安装包
 

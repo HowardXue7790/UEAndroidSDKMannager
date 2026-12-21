@@ -1,0 +1,17 @@
+name: 使用咨询
+description: 询问使用方法、版本选择或兼容性
+title: "[Question] "
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: 具体问题
+      description: 请描述目标和遇到的疑问。涉及版本选择时请注明管理器、UE 和相关组件的版本。
+    validations:
+      required: true
+  - type: textarea
+    id: attempted
+    attributes:
+      label: 已尝试的方法
+      description: 可附上尝试结果或截图。请先移除个人信息和敏感内容。

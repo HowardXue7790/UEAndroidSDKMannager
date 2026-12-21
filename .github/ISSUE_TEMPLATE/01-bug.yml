@@ -1,0 +1,35 @@
+name: 缺陷报告
+description: 程序崩溃、下载失败、配置未生效或其他异常
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 请填写管理器版本、Windows 版本和 UE 版本。无法启动时可填下载的版本。
+      placeholder: v1.1.3 便携版，Windows 11，UE 5.5.4
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 从哪一步开始出现问题？涉及特定组件时请写明版本。
+      placeholder: |
+        1. 选择 UE 5.5.4，使用官方推荐方案
+        2. 点击「安装并应用」
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期结果与实际表现
+      description: 请写明原本期望发生什么、实际发生了什么，以及具体报错。
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 日志或截图
+      description: 按 Ctrl+L 查看日志。仅贴相关片段，公开提交前请遮盖用户名、私人路径、密钥和项目机密。

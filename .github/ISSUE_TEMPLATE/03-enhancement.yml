@@ -1,0 +1,19 @@
+name: 现有功能改进
+description: 改善已有功能的易用性、性能或兼容性
+title: "[Enhancement] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: current
+    attributes:
+      label: 当前体验
+      description: 使用的是哪个版本、哪项功能？哪里不方便？
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: 改进建议
+      description: 希望保留哪些行为、改变哪些行为？请举一个具体例子。
+    validations:
+      required: true
