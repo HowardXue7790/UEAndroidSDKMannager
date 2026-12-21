@@ -17,7 +17,7 @@ internal static class AppUpdates
 {
     const string Repository = "https://github.com/HowardXue7790/UEAndroidSDKMannager";
     internal const string Releases = Repository + "/releases";
-    internal const string Feedback = Repository + "/issues/new";
+    internal const string Feedback = Repository + "/issues/new/choose";
     internal const string Portable = "UEAndroidSDKMannager.exe";
     internal const string Installer = "UEAndroidSDKMannager-Setup-x64.msi";
     internal static readonly Version Current = Version.Parse(typeof(Program).Assembly.GetName().Version!.ToString(3));

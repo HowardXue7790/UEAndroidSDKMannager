@@ -50,13 +50,8 @@
      </StackPanel>
      <Button x:Name="Protect" DockPanel.Dock="Right" Foreground="#68E6C1" Background="#1B3636" Padding="12,9"/>
      <Button x:Name="UpdateButton" Content="检查更新" DockPanel.Dock="Right" Margin="10,0" Padding="12,9"/>
-     <Button x:Name="FeedbackButton" HorizontalAlignment="Right" Padding="12,9" AutomationProperties.Name="反馈"
-             ToolTip="在 GitHub 新建 Issue，反馈的问题一般次日修复。">
-      <StackPanel Orientation="Horizontal">
-       <TextBlock Text="反馈"/>
-       <TextBlock x:Name="FeedbackHint" Text="一般次日修复" Foreground="#B6CDDD" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"/>
-      </StackPanel>
-     </Button>
+     <Button x:Name="FeedbackButton" Content="反馈" HorizontalAlignment="Right" Padding="12,9"
+             ToolTip="查看维护说明和 GitHub 反馈方式"/>
     </DockPanel>
    </Border>
    <DockPanel DockPanel.Dock="Top" Margin="25,18">

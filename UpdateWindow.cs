@@ -11,8 +11,17 @@ public partial class MainWindow
         Title += $"   v{AppUpdates.Current}";
         UpdateButton.ToolTip = $"当前版本 v{AppUpdates.Current}  ·  检查 GitHub 正式版";
         UpdateButton.Click += async (_, _) => await CheckUpdates(true);
-        FeedbackButton.Click += (_, _) => OpenPage(AppUpdates.Feedback);
+        FeedbackButton.Click += (_, _) => ShowFeedback(OpenPage);
         if (automatic) ContentRendered += async (_, _) => await CheckUpdates(false);
+    }
+
+    internal void ShowFeedback(Action<string> openPage)
+    {
+        const string message = "本项目由 AI Agent 维护。每天早上，Agent 会进行一轮问题修复和代码审查。"
+            + "\n\n你可以在 GitHub 提交 Issue。请先选择合适的表单，填写问题或建议。"
+            + "\n\n提交前，请隐去日志和截图中的个人信息、密钥和项目机密。";
+        if (Dialog("问题反馈与建议", message, "前往 GitHub 选择表单"))
+            openPage(AppUpdates.Feedback);
     }
 
     void OpenPage(string page)

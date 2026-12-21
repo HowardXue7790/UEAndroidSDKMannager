@@ -216,8 +216,29 @@ internal static class Tests
         async Task CheckJob()
         {
             Test(!win.LogDrawer.IsVisible && win.LogView.Document.Blocks.Count > 0, "collapsed drawer retains startup scan");
-            Test(win.FeedbackButton.IsVisible && win.FeedbackButton.ToolTip.ToString()!.Contains("一般次日修复") &&
-                 AppUpdates.Feedback == "https://github.com/HowardXue7790/UEAndroidSDKMannager/issues/new", "GitHub feedback link and repair estimate");
+            var opened = new List<string>();
+            foreach (var action in new[] { "cancel", "close", "confirm" })
+            {
+                var inspect = win.Dispatcher.InvokeAsync(() =>
+                {
+                    var dialog = win.OwnedWindows.OfType<AppDialog>().Single();
+                    try
+                    {
+                        if (action == "cancel") Capture(dialog, "feedback");
+                        return dialog.Message.Text.Contains("AI Agent") && dialog.Message.Text.Contains("每天早上") &&
+                               dialog.Message.Text.Contains("问题修复和代码审查") && dialog.Message.Text.Contains("GitHub 提交 Issue");
+                    }
+                    finally
+                    {
+                        if (action == "close") dialog.Close();
+                        else Press(action == "confirm" ? dialog.Primary : dialog.Dismiss);
+                    }
+                }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                win.ShowFeedback(opened.Add);
+                Test(await inspect && (action == "confirm"
+                    ? opened.SequenceEqual(["https://github.com/HowardXue7790/UEAndroidSDKMannager/issues/new/choose"])
+                    : opened.Count == 0), "feedback dialog and GitHub form chooser on " + action);
+            }
             var width = win.Width;
             win.Width = win.MinWidth;
             win.UpdateButton.Content = "更新 v1.10.0";

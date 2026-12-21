@@ -23,7 +23,9 @@
 
 ## 问题反馈与建议
 
-点击「检查更新」旁的「反馈」或[选择 Issue 模板](https://github.com/HowardXue7790/UEAndroidSDKMannager/issues/new/choose)。反馈的问题一般次日修复。报告异常时请提供管理器版本、UE 版本和复现步骤。可按 Ctrl+L 查看日志，公开提交前请隐去个人信息、密钥和项目机密。
+本项目由 AI Agent 维护。每天早上，Agent 会进行一轮问题修复和代码审查。
+
+点击「检查更新」旁的「反馈」，在弹窗中选择「前往 GitHub 选择表单」，即可[选择合适的表单并提交 Issue](https://github.com/HowardXue7790/UEAndroidSDKMannager/issues/new/choose)。取消或关闭弹窗不会打开浏览器。报告异常时请提供管理器版本、UE 版本和复现步骤。可按 Ctrl+L 查看日志，公开提交前请隐去个人信息、密钥和项目机密。
 
 | 提交内容 | 自动标签 |
 |---|---|
